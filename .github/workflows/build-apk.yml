@@ -183,4 +183,3 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: water-today.apk
-          archive: false
