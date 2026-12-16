@@ -1,0 +1,186 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+      - name: Create the app files
+        run: |
+          mkdir -p app/src/main/assets app/src/main/java/app/water
+          cat > settings.gradle <<'END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ":app"
+          END
+          cat > app/build.gradle <<'END'
+          plugins { id "com.android.application" version "8.7.3" }
+          android {
+            namespace "app.water"
+            compileSdk 34
+            defaultConfig {
+              applicationId "app.water"
+              minSdk 29
+              targetSdk 34
+              versionCode 1
+              versionName "1.0"
+            }
+          }
+          END
+          cat > app/src/main/AndroidManifest.xml <<'END'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="Water Today" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+              <activity android:name=".Main" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          END
+          cat > app/src/main/java/app/water/Main.java <<'END'
+          package app.water;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          public class Main extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              if (getActionBar() != null) getActionBar().hide();
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+          }
+          END
+          cat > app/src/main/assets/index.html <<'END'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <title>Water today</title>
+          <meta name="claude:search" content="A daily water tracker. Tap to log glasses and bottles and watch a bottle fill up. The goal runs from 3 to 4 litres with today’s temperature, with extra on gym days, and a seven-day history shows progress.">
+          <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+          <style>
+          :root{--bg:#e9f3f5;--card:#fff;--ink:#0c2c3b;--mute:#4f6b78;--water:#1473cc;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+          @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#071720;--card:#0f2836;--ink:#e3f1f6;--mute:#93b1bf;--water:#2079d0;color-scheme:dark}}
+          :root[data-theme="dark"]{--bg:#071720;--card:#0f2836;--ink:#e3f1f6;--mute:#93b1bf;--water:#2079d0;color-scheme:dark}
+          html{scroll-padding-top:env(safe-area-inset-top,0px)}
+          *{box-sizing:border-box}
+          body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+          main{max-width:420px;margin:auto;padding:16px}
+          claude-header{display:flex;align-items:center;gap:8px}
+          h1{font-size:22px;margin:0;flex:1}
+          p{margin:6px 0;color:var(--mute)}
+          a{color:inherit}
+          .hero{display:flex;gap:24px;align-items:flex-end;margin:20px 0}
+          .bottle{width:112px;flex:none}
+          .bottle i{display:block;width:44px;height:18px;margin:auto;background:var(--ink);border-radius:6px 6px 0 0}
+          .tank{height:230px;border:4px solid var(--ink);border-radius:30px;position:relative;overflow:hidden;background:var(--card)}
+          #fill{position:absolute;bottom:0;left:0;right:0;height:0;background:var(--water);transition:height .5s}
+          #now{font-size:56px;font-weight:700;line-height:1}
+          button,input:not([type=checkbox]){font:inherit;color:inherit;border-radius:12px;border:2px solid var(--water);background:var(--card);padding:10px;min-width:0}
+          .add{background:var(--water)!important;color:#fff!important;font-weight:700}
+          :disabled{opacity:.5}
+          .row{display:flex;gap:8px;margin:10px 0}
+          .row>*{flex:1}
+          #week{display:flex;gap:6px;margin:16px 0 0;text-align:center;font-size:12px}
+          #week div{flex:1}
+          #week span{display:flex;align-items:flex-end;height:56px;background:var(--card);border-radius:8px;overflow:hidden}
+          #week b{width:100%;background:var(--water)}
+          @media (prefers-reduced-motion:reduce){#fill{transition:none}}
+          </style>
+          </head>
+          <body>
+          <main>
+          <h1>Water today</h1>
+          <p id="wx" aria-live="polite"></p>
+          <div class="hero">
+          <div class="bottle"><i></i><div class="tank"><div id="fill"></div></div></div>
+          <div><div id="now">0.00</div><p>of <strong id="goal"></strong> litres</p><p id="left"></p></div>
+          </div>
+          <div class="row"><button class="add" data-ml="250">+250 ml</button><button class="add" data-ml="500">+500 ml</button><button id="undo">Undo</button></div>
+          <label><input type="checkbox" id="gym"> Gym today (+0.5 L)</label>
+          <div id="week"></div>
+          <p id="streak"></p>
+          <div class="row"><input id="city" placeholder="Your city" aria-label="Your city"><button id="sync">Sync weather</button></div>
+          <div class="row"><input id="temp" type="number" inputmode="decimal" placeholder="Or type today’s high in °C" aria-label="Today’s high in °C"></div>
+          <p>Sip through the day, and don’t drink more than about 1 litre in an hour.</p>
+          </main>
+          <script>
+          const $=id=>document.getElementById(id), KEY="water-v1";
+          let S={city:"",log:{}},ref=null,sample=null,canSearch=false,ready=false,saving=false,dirty=false,tried=false,note="";
+          const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+          const ago=i=>{const d=new Date();d.setDate(d.getDate()-i);return d};
+          const day=()=>S.log[iso(new Date())]||={ml:[],gym:false,temp:null,url:""};
+          const total=r=>r?r.ml.reduce((a,b)=>a+b,0)/1000:0;
+          function goalOf(r){
+            const m=new Date().getMonth();
+            const base=r.temp!=null?3+Math.min(1,Math.max(0,(r.temp-20)/12)):(m>=10||m<=1)?3:(m>=4&&m<=7)?4:3.5;
+            return Math.round((base+(r.gym?.5:0))*10)/10;
+          }
+          function render(){
+            const r=day(),g=goalOf(r),t=total(r);r.goal=g;
+            $("now").textContent=t.toFixed(2);
+            $("goal").textContent=g.toFixed(1);
+            $("fill").style.height=Math.min(100,t/g*100)+"%";
+            $("left").textContent=t>=g?"Goal reached. Now drink only if thirsty.":(g-t).toFixed(2)+" L to go";
+            const wx=$("wx");
+            wx.textContent=note||(r.temp!=null?`Today’s high: ${r.temp}°C ${r.place||""} `:"Goal set by season until the weather syncs.");
+            if(!note&&r.url.startsWith("https://")){const a=document.createElement("a");a.href=r.url;a.target="_blank";a.textContent="Open-Meteo";wx.append(a)}
+            $("gym").checked=r.gym;
+            if(document.activeElement!==$("city"))$("city").value=S.city;
+            if(document.activeElement!==$("temp"))$("temp").value=r.temp??"";
+            let w="";
+            for(let i=6;i>=0;i--){const d=ago(i),x=S.log[iso(d)],p=x&&x.goal?Math.min(100,total(x)/x.goal*100):0;
+              w+=`<div><span><b style="height:${Number(p)||0}%"></b></span>${"SMTWTFS"[d.getDay()]}</div>`}
+            $("week").innerHTML=w;
+            const met=i=>{const x=S.log[iso(ago(i))];return x&&total(x)>=x.goal};
+            let n=0,i=met(0)?0:1;while(met(i)){n++;i++}
+            $("streak").textContent=n?`Streak: ${n} day${n>1?"s":""} at goal`:"Reach today’s goal to start a streak.";
+            document.querySelectorAll(".add,#undo,#gym,#city,#sync,#temp").forEach(e=>e.disabled=!ready);
+          }
+          function save(){Object.keys(S.log).sort().slice(0,-30).forEach(k=>delete S.log[k]);render();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+          async function sync(){
+            if(!S.city)return;
+            note="Checking today’s weather…";render();
+            try{
+              const get=async u=>(await fetch(u)).json();
+              const g=(await get("https://geocoding-api.open-meteo.com/v1/search?count=1&name="+encodeURIComponent(S.city))).results[0];
+              const f=await get(`https://api.open-meteo.com/v1/forecast?latitude=${g.latitude}&longitude=${g.longitude}&daily=temperature_2m_max&timezone=auto&forecast_days=1`);
+              const t=f.daily.temperature_2m_max[0];
+              if(!Number.isFinite(t))throw 0;
+              Object.assign(day(),{temp:Math.round(t),place:"in "+g.name+", "+g.country,url:"https://open-meteo.com/"});
+              note="";save();
+            }catch(e){note="Couldn’t get the weather. Check your internet and city name, or type today’s high below.";render()}
+          }
+          function auto(){if(S.city&&day().temp==null)sync()}
+          document.querySelectorAll(".add").forEach(b=>b.onclick=()=>{day().ml.push(+b.dataset.ml);save()});
+          $("undo").onclick=()=>{day().ml.pop();save()};
+          $("gym").onchange=e=>{day().gym=e.target.checked;save()};
+          $("sync").onclick=()=>{S.city=$("city").value.trim().slice(0,60);Object.assign(day(),{temp:null,url:""});save();sync()};
+          $("temp").onchange=e=>{const v=parseFloat(e.target.value);Object.assign(day(),{temp:Math.abs(v)<=60?v:null,place:"(typed by you)",url:""});note="";save()};
+          try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+          ready=true;render();auto();
+          document.addEventListener("visibilitychange",()=>{if(!document.hidden){render();auto()}});
+          </script>
+          </body>
+          </html>
+          END
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk water-today.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: water-today.apk
+          archive: false
